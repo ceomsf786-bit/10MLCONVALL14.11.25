@@ -1,0 +1,361 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Conversions Quiz — Math Literacy</title>
+<style>
+  *{margin:0;padding:0;box-sizing:border-box}
+  body{font-family:Segoe UI, Tahoma, Geneva, Verdana, sans-serif;
+       background:linear-gradient(135deg,#667eea 0%,#764ba2 100%);
+       min-height:100vh;padding:20px}
+  .container{max-width:900px;margin:0 auto;background:white;border-radius:18px;
+             box-shadow:0 20px 60px rgba(0,0,0,.25);overflow:hidden}
+  .header{background:linear-gradient(135deg,#667eea 0%,#764ba2 100%);color:#fff;padding:26px;text-align:center}
+  .header h1{font-size:26px;margin-bottom:6px}
+  .timer-display{background:rgba(255,255,255,.18);display:inline-block;padding:10px 16px;border-radius:10px;margin-top:10px;font-weight:700}
+  .content{padding:26px}
+  .quiz-selector,.name-input-section,.question-container{margin-bottom:20px;padding:16px;background:#f8f9fa;border-left:5px solid #667eea;border-radius:12px}
+  .quiz-selector label,.name-input-section label{display:block;font-weight:700;margin-bottom:10px;color:#2d3748}
+  .quiz-buttons{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px}
+  .quiz-btn{padding:10px 14px;border-radius:10px;border:2px solid #667eea;background:#fff;color:#667eea;font-weight:700;cursor:pointer}
+  .quiz-btn:hover{background:#667eea;color:#fff;transform:translateY(-2px)}
+  .quiz-btn.active{background:#667eea;color:#fff}
+  .name-input-section input{width:100%;padding:10px;border-radius:8px;border:2px solid #e2e8f0;font-size:15px}
+  .question-number{color:#667eea;font-weight:800;margin-bottom:8px}
+  .question{font-weight:700;margin-bottom:12px;color:#2d3748}
+  .exact-input{width:100%;padding:12px;border-radius:8px;border:2px solid #e2e8f0;font-size:15px}
+  .exact-input.correct{background:#d4edda;border-color:#28a745}
+  .exact-input.incorrect{background:#f8d7da;border-color:#dc3545}
+  .exact-answer-display{margin-top:8px;padding:10px;border-radius:8px;background:#d4edda;border-left:4px solid #28a745;display:none}
+  .exact-answer-display.show{display:block}
+  .button-container{display:flex;gap:12px;margin-top:12px;flex-wrap:wrap}
+  button{padding:12px 18px;border-radius:10px;border:none;font-weight:700;cursor:pointer}
+  .submit-btn{background:linear-gradient(135deg,#667eea 0%,#764ba2 100%);color:#fff}
+  .reset-btn{background:#6c757d;color:#fff}
+  .copy-btn{background:#28a745;color:#fff}
+  .results{margin-top:18px;padding:16px;background:linear-gradient(135deg,#667eea 0%,#764ba2 100%);color:#fff;border-radius:10px;display:none}
+  .results.show{display:block}
+  .score{font-size:36px;font-weight:800;margin-top:10px}
+  .explanation{margin-top:10px;background:rgba(255,255,255,.12);padding:12px;border-radius:8px}
+  .toast{position:fixed;top:18px;right:18px;background:#28a745;color:#fff;padding:12px 18px;border-radius:10px;display:none;z-index:9999}
+  .toast.show{display:block}
+  @media (max-width:600px){.quiz-buttons{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+  <div class="toast" id="toast">Results copied to clipboard!</div>
+
+  <div class="container">
+    <div class="header">
+      <h1>Math Literacy — Conversions Quiz</h1>
+      <div class="timer-display hidden" id="timerDisplay">⏱️ 00:00</div>
+    </div>
+
+    <div class="content">
+      <div class="quiz-selector">
+        <label>Choose Category:</label>
+        <div class="quiz-buttons">
+          <button class="quiz-btn" onclick="startQuiz('mass', event)">Mass</button>
+          <button class="quiz-btn" onclick="startQuiz('distance', event)">Distance</button>
+          <button class="quiz-btn" onclick="startQuiz('volume', event)">Volume</button>
+          <button class="quiz-btn" onclick="startQuiz('time', event)">Time</button>
+          <button class="quiz-btn" onclick="startQuiz('mixed', event)">Mixed</button>
+        </div>
+      </div>
+
+      <div class="name-input-section">
+        <label for="studentName">Enter Your Name:</label>
+        <input id="studentName" type="text" placeholder="Your full name" autocomplete="name" />
+      </div>
+
+      <div id="quizForm"></div>
+
+      <div class="button-container">
+        <button class="submit-btn" onclick="submitQuiz()">Submit Quiz</button>
+        <button class="reset-btn" onclick="resetQuiz()">Reset</button>
+        <button class="copy-btn" id="copyBtn" onclick="copyResults()" disabled>Copy Results</button>
+      </div>
+
+      <div class="results" id="results">
+        <h2>Quiz Results</h2>
+        <div class="score" id="scoreDisplay"></div>
+        <div id="feedback"></div>
+        <div class="explanation" id="explanation"></div>
+      </div>
+    </div>
+  </div>
+
+<script>
+/*
+  Conversions Quiz
+  - Categories: mass, distance, volume, time, mixed
+  - 20 auto-generated questions
+  - Time questions accept minutes OR hours (both)
+  - Numeric keypad enabled (type="number" inputmode="numeric" step="any")
+*/
+
+// state
+let quizData = [];
+let elapsedSeconds = 0;
+let timerInterval = null;
+let currentCategory = 'mixed';
+
+// helper: random int inclusive
+function randInt(min, max){ return Math.floor(Math.random()*(max-min+1))+min; }
+
+// generate a time string "HH:MM"
+function formatTime(hour, minute){
+  const h = String(hour).padStart(2,'0'), m = String(minute).padStart(2,'0');
+  return `${h}:${m}`;
+}
+
+// produce question objects:
+// {question: string, answer: number (normalized), unit: string, acceptsHours:boolean}
+function makeMassQuestion(){
+  // variants: kg->g, g->kg, mg->g, mg->kg
+  const variant = ['kg_to_g','g_to_kg','mg_to_g','mg_to_kg'][randInt(0,3)];
+  if(variant==='kg_to_g'){
+    const kg = randInt(1,50);
+    return {question:`Convert ${kg} kg to grams (g)`, answer: kg*1000, unit:'g', acceptsHours:false};
+  }
+  if(variant==='g_to_kg'){
+    const g = randInt(100,20000);
+    return {question:`Convert ${g} g to kilograms (kg)`, answer: +(g/1000), unit:'kg', acceptsHours:false};
+  }
+  if(variant==='mg_to_g'){
+    const mg = randInt(100,200000);
+    return {question:`Convert ${mg} mg to grams (g)`, answer: +(mg/1000), unit:'g', acceptsHours:false};
+  }
+  // mg_to_kg
+  const mg2 = randInt(1000,2000000);
+  return {question:`Convert ${mg2} mg to kilograms (kg)`, answer: +(mg2/1e6), unit:'kg', acceptsHours:false};
+}
+
+function makeDistanceQuestion(){
+  // variants: km->m, m->km, cm->mm
+  const variant = ['km_to_m','m_to_km','cm_to_mm'][randInt(0,2)];
+  if(variant==='km_to_m'){
+    const km = randInt(1,120);
+    return {question:`Convert ${km} km to meters (m)`, answer: km*1000, unit:'m', acceptsHours:false};
+  }
+  if(variant==='m_to_km'){
+    const m = randInt(100,120000);
+    return {question:`Convert ${m} m to kilometers (km)`, answer: +(m/1000), unit:'km', acceptsHours:false};
+  }
+  const cm = randInt(1,500);
+  return {question:`Convert ${cm} cm to millimeters (mm)`, answer: cm*10, unit:'mm', acceptsHours:false};
+}
+
+function makeVolumeQuestion(){
+  // L->mL, cups/ml, tbsp/ml, tsp/ml
+  const variant = ['l_to_ml','cup_to_ml','tbsp_to_ml','tsp_to_ml'][randInt(0,3)];
+  if(variant==='l_to_ml'){
+    const L = randInt(1,20);
+    return {question:`Convert ${L} L to milliliters (mL)`, answer: L*1000, unit:'mL', acceptsHours:false};
+  }
+  if(variant==='cup_to_ml'){
+    // Option: use 250 ml per cup per your list
+    const cups = randInt(1,8);
+    return {question:`Convert ${cups} cup(s) to milliliters (mL) (1 cup = 250 mL)`, answer: cups*250, unit:'mL', acceptsHours:false};
+  }
+  if(variant==='tbsp_to_ml'){
+    const tbsp = randInt(1,8);
+    return {question:`Convert ${tbsp} tablespoon(s) to milliliters (mL) (1 tbsp = 15 mL)`, answer: tbsp*15, unit:'mL', acceptsHours:false};
+  }
+  const tsp = randInt(1,12);
+  return {question:`Convert ${tsp} teaspoon(s) to milliliters (mL) (1 tsp = 5 mL)`, answer: tsp*5, unit:'mL', acceptsHours:false};
+}
+
+function makeTimeQuestion(){
+  // variants: hours->days, days->minutes, weeks->hours, time difference HH:MM to HH:MM
+  const variant = ['hours_to_days','days_to_minutes','weeks_to_hours','time_diff'][randInt(0,3)];
+  if(variant==='hours_to_days'){
+    const hours = randInt(24,240);
+    return {question:`Convert ${hours} hours to days`, answer: +(hours/24), unit:'days', acceptsHours:false};
+  }
+  if(variant==='days_to_minutes'){
+    const days = randInt(1,30);
+    return {question:`Convert ${days} day(s) to minutes`, answer: days*24*60, unit:'minutes', acceptsHours:false};
+  }
+  if(variant==='weeks_to_hours'){
+    const weeks = randInt(1,8);
+    return {question:`Convert ${weeks} week(s) to hours`, answer: weeks*7*24, unit:'hours', acceptsHours:false};
+  }
+  // time_diff: produce start and end time on same day, ensure end >= start
+  const startHour = randInt(0,20);
+  const startMin = [0,15,30,45][randInt(0,3)];
+  let durationH = randInt(0,6);
+  let durationM = [0,15,30,45][randInt(0,3)];
+  // ensure not zero duration
+  if(durationH===0 && durationM===0) durationM=15;
+  let endHour = startHour + durationH + Math.floor((startMin + durationM)/60);
+  let endMin = (startMin + durationM)%60;
+  if(endHour>23){ endHour = endHour % 24; } // wrap day if necessary
+  const startStr = formatTime(startHour,startMin);
+  const endStr = formatTime(endHour,endMin);
+  const diffMinutes = durationH*60 + durationM;
+  // This question accepts minutes OR hours (both). We'll set acceptsHours = true and answer stored in minutes
+  return {question:`Time difference: ${startStr} to ${endStr}. How many minutes (or hours) is that?`, answer: diffMinutes, unit:'minutes', acceptsHours:true};
+}
+
+// master generator for 20 questions depending on category
+function generateQuizQuestions(category){
+  const arr = [];
+  for(let i=0;i<20;i++){
+    let q;
+    if(category==='mass'){
+      q = makeMassQuestion();
+    } else if(category==='distance'){
+      q = makeDistanceQuestion();
+    } else if(category==='volume'){
+      q = makeVolumeQuestion();
+    } else if(category==='time'){
+      q = makeTimeQuestion();
+    } else { // mixed
+      const all = [makeMassQuestion, makeDistanceQuestion, makeVolumeQuestion, makeTimeQuestion];
+      q = all[randInt(0, all.length-1)]();
+    }
+    // normalize answer to number (float), round small floats to reasonable precision
+    q.answer = Math.round((q.answer + Number.EPSILON) * 1000) / 1000;
+    arr.push(q);
+  }
+  return arr;
+}
+
+// UI rendering
+function displayQuiz(){
+  // stop timer if running
+  stopTimer();
+  quizData = generateQuizQuestions(currentCategory);
+  const quizForm = document.getElementById('quizForm');
+  quizForm.innerHTML = '';
+  quizData.forEach((q,i)=>{
+    quizForm.innerHTML += `
+      <div class="question-container">
+        <div class="question-number">Question ${i+1}</div>
+        <div class="question">${q.question}</div>
+        <input inputmode="numeric" type="number" step="any" class="exact-input" id="q${i}" placeholder="Enter numeric answer">
+        <div class="exact-answer-display" id="q${i}_ans"></div>
+      </div>
+    `;
+  });
+  document.getElementById('results').classList.remove('show');
+  document.getElementById('copyBtn').disabled = true;
+  startTimer();
+}
+
+// timer
+function startTimer(){
+  elapsedSeconds = 0;
+  document.getElementById('timerDisplay').classList.remove('hidden');
+  if(timerInterval) clearInterval(timerInterval);
+  timerInterval = setInterval(()=>{
+    elapsedSeconds++;
+    const mm = String(Math.floor(elapsedSeconds/60)).padStart(2,'0');
+    const ss = String(elapsedSeconds%60).padStart(2,'0');
+    document.getElementById('timerDisplay').textContent = `⏱️ ${mm}:${ss}`;
+  },1000);
+}
+function stopTimer(){ if(timerInterval) clearInterval(timerInterval); }
+
+// submission & grading
+function submitQuiz(){
+  const name = document.getElementById('studentName').value.trim();
+  if(!name){ alert('Please enter your name before submitting.'); return; }
+  stopTimer();
+  let score = 0;
+  quizData.forEach((q,i)=>{
+    const input = document.getElementById(`q${i}`);
+    const ansDiv = document.getElementById(`q${i}_ans`);
+    const raw = input.value.trim();
+    const userNum = raw === '' ? null : Number(raw);
+    let correct = false;
+    // compare with tolerance for floats
+    if(userNum !== null && !isNaN(userNum)){
+      // primary match: equals answer (same unit)
+      if(Math.abs(userNum - q.answer) < 0.001) correct = true;
+      // if acceptsHours, allow user to input hours (i.e., userNum hours = q.answer minutes)
+      if(!correct && q.acceptsHours){
+        const asHours = q.answer / 60;
+        if(Math.abs(userNum - asHours) < 0.001) correct = true;
+      }
+      // also allow user to input answer in different unit for kg<->g etc by simple conversion:
+      // For example if unit is 'kg' or 'g' we won't attempt other conversions — generator already set the correct unit.
+    }
+    if(correct){ score++; input.classList.remove('incorrect'); input.classList.add('correct'); }
+    else { input.classList.remove('correct'); input.classList.add('incorrect'); }
+    // show correct answer with unit; if acceptsHours, show both minutes and hours
+    if(q.acceptsHours){
+      const hoursStr = (Math.round((q.answer/60 + Number.EPSILON)*1000)/1000);
+      ansDiv.innerHTML = `Correct: ${q.answer} minutes (or ${hoursStr} hours)`;
+    } else {
+      ansDiv.innerHTML = `Correct: ${q.answer} ${q.unit || ''}`.trim();
+    }
+    ansDiv.classList.add('show');
+  });
+
+  const pct = Math.round((score / quizData.length) * 100);
+  document.getElementById('scoreDisplay').textContent = `${score}/${quizData.length} (${pct}%)`;
+  const feedback = pct >= 90 ? 'Excellent!' : pct >= 70 ? 'Good job!' : pct >= 50 ? 'Fair effort' : 'Keep practising';
+  document.getElementById('feedback').textContent = feedback;
+  const explanationHTML = `<strong>Name:</strong> ${name}<br><strong>Time taken:</strong> ${elapsedSeconds}s<br><strong>Category:</strong> ${currentCategory.toUpperCase()}`;
+  document.getElementById('explanation').innerHTML = explanationHTML;
+  document.getElementById('results').classList.add('show');
+  document.getElementById('copyBtn').disabled = false;
+}
+
+// reset (regenerate same category)
+function resetQuiz(){
+  document.getElementById('results').classList.remove('show');
+  document.getElementById('copyBtn').disabled = true;
+  displayQuiz();
+}
+
+// copy full report including Q&A and timestamp
+function copyResults(){
+  const name = document.getElementById('studentName').value.trim() || '(no name)';
+  const now = new Date();
+  const timestamp = now.toLocaleString();
+  let out = `📘 Conversions Quiz Results\nTaken on: ${timestamp}\nName: ${name}\nCategory: ${currentCategory.toUpperCase()}\nTime: ${elapsedSeconds}s\n\n`;
+  quizData.forEach((q,i)=>{
+    const raw = (document.getElementById(`q${i}`).value||'').trim();
+    const userAns = raw === '' ? '(no answer)' : raw;
+    out += `Q${i+1}: ${q.question}\nYour answer: ${userAns}\n`;
+    if(q.acceptsHours){
+      const hoursStr = (Math.round((q.answer/60 + Number.EPSILON)*1000)/1000);
+      out += `Correct: ${q.answer} minutes (or ${hoursStr} hours)\n\n`;
+    } else {
+      out += `Correct: ${q.answer} ${q.unit || ''}\n\n`;
+    }
+  });
+  out += `Final Score: ${document.getElementById('scoreDisplay').innerText}\n${document.getElementById('feedback').innerText}\n`;
+  navigator.clipboard.writeText(out).then(()=>{
+    const toast = document.getElementById('toast');
+    toast.classList.add('show');
+    setTimeout(()=>toast.classList.remove('show'),2000);
+  }).catch(()=>{ alert('Copy failed — please copy manually.'); });
+}
+
+// start quiz (category) and set active button
+function startQuiz(category, ev){
+  currentCategory = category;
+  // set active button
+  document.querySelectorAll('.quiz-btn').forEach(b=>b.classList.remove('active'));
+  if(ev && ev.currentTarget) ev.currentTarget.classList.add('active');
+  else if(window.event && window.event.target) window.event.target.classList.add('active');
+  displayQuiz();
+}
+
+// initialize
+window.onload = function(){
+  // mark Mixed as active by default
+  document.querySelectorAll('.quiz-btn').forEach(b=>{
+    if(b.textContent.toLowerCase().includes('mixed')) b.classList.add('active');
+  });
+  displayQuiz();
+};
+</script>
+</body>
+</html>
+
